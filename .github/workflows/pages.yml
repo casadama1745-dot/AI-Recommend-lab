@@ -15,3 +15,30 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # 정기·수동 실행 때만 API를 다시 부른다 (올릴 때마다 부르지 않게). 키가 없으면 저장된 data.js 를 그대로 쓴다.
+      - name: GenRank API에서 새 데이터 받기
+        if: github.event_name != 'push'
+        env:
+          GENRANK_API_KEY: $
+{{ secrets.GENRANK_API_KEY }}
+        run: node fetch.mjs
+      - name: 계산 시험
+        run: node test.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
