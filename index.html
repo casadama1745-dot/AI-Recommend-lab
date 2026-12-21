@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 추천 순위 계측실 — 순위가 올랐다면, AI 몇 곳에서 함께 올랐을까</title>
+<meta name="description" content="GenRank.com API로 AI 6곳의 브랜드 추천을 주마다 비교합니다. 종합 순위가 움직였을 때 어느 AI에서 함께 움직였는지, 같은 질문에 AI마다 무엇을 답했는지 봅니다.">
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --ink: #1b1f24; --ink2: #4a5360; --ink3: #6b7480; --line: #e3e7ec; --bg: #f6f7f9; --card: #fff;
+    --accent: #1f63ad; --up: #0f7b6c; --down: #b4532a; --hl: #fff4c2;
+    --s0: #f1f3f5; --s1: #e3eefa; --s2: #c3dbf3; --s3: #95bee8; --s4: #5f9bd9; --s5: #2f75c0; --s6: #1a4f8c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+         color: var(--ink); background: var(--bg); line-height: 1.55; font-size: 15px; }
+  header, main, footer { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 28px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.5px; }
+  .sub { margin: 0 0 10px; color: var(--ink2); font-size: 16px; }
+  .status { margin: 0 0 14px; color: var(--ink3); font-size: 13px; }
+  .status b { color: var(--ink2); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .chip { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px;
+          padding: 6px 12px; font-size: 14px; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  details.find { margin: 0 0 18px; font-size: 14px; color: var(--ink2); }
+  details.find summary { cursor: pointer; }
+  details.find input { width: 100%; max-width: 360px; padding: 8px 10px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+  .found { list-style: none; padding: 0; margin: 0; max-height: 280px; overflow: auto; }
+  .found li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .found button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 0 0 18px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .tile .k { font-size: 13px; color: var(--ink3); margin: 0 0 4px; }
+  .tile .v { font-size: 22px; font-weight: 700; margin: 0; letter-spacing: -0.3px; }
+  .tile .d { font-size: 14px; color: var(--ink2); margin: 4px 0 0; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 18px 14px; margin: 0 0 16px; }
+  h2 { font-size: 19px; margin: 0 0 4px; letter-spacing: -0.3px; }
+  .lead { margin: 0 0 12px; color: var(--ink2); font-size: 14px; }
+  .note { color: var(--ink3); font-size: 13px; margin: 8px 0 0; }
+  label.sel { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink2); margin: 0 0 10px; }
+  select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-width: 100%; }
+  .verdict { border-left: 4px solid var(--ink3); background: var(--bg); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 0 0 12px; }
+  .verdict.together { border-color: var(--up); } .verdict.single { border-color: var(--accent); } .verdict.none { border-color: var(--down); }
+  .verdict .head { font-weight: 700; margin: 0 0 2px; font-size: 16px; }
+  .verdict p { margin: 0; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { font-weight: 600; color: var(--ink2); font-size: 13px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: #f3f6fa; }
+  tr.on td { background: var(--hl); }
+  .up { color: var(--up); font-weight: 600; } .down { color: var(--down); font-weight: 600; } .same, .na { color: var(--ink3); }
+  .dots { letter-spacing: 1px; color: var(--accent); }
+  .dots .off { color: #cdd3da; }
+  .heat th { font-size: 12px; white-space: normal; min-width: 58px; }
+  .heat td.c { text-align: center; min-width: 58px; padding: 6px 4px; font-variant-numeric: tabular-nums; border: 2px solid #fff; border-radius: 6px; }
+  .heat td.c small { display: block; font-size: 11px; opacity: .85; }
+  .star { color: #a15c00; font-weight: 700; }
+  .legend { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--ink3); margin: 8px 0 0; flex-wrap: wrap; }
+  .legend span.sw { width: 22px; height: 12px; border-radius: 3px; display: inline-block; }
+  .callouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin: 12px 0 0; }
+  .callout { background: var(--bg); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .callout b { display: block; margin: 0 0 2px; }
+  .next { margin: 10px 0 0; font-size: 14px; }
+  .next ul { margin: 6px 0 0; padding-left: 18px; }
+  .linkbtn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-align: left; }
+  .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .ans { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fff; }
+  .ans h3 { font-size: 15px; margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .ans h3 small { color: var(--ink3); font-weight: 400; }
+  .ans ol { margin: 0 0 8px; padding-left: 22px; font-size: 14px; }
+  .ans li.hl { background: var(--hl); font-weight: 700; }
+  .ans details { font-size: 13px; color: var(--ink2); }
+  .ans details div { white-space: pre-wrap; margin: 6px 0 0; max-height: 320px; overflow: auto; }
+  .ans .src { font-size: 12px; color: var(--ink3); margin: 6px 0 0; }
+  .empty { color: var(--ink3); font-size: 14px; }
+  .method h3 { font-size: 15px; margin: 14px 0 4px; }
+  .method ul { margin: 0; padding-left: 20px; font-size: 14px; color: var(--ink2); }
+  .method code { background: var(--bg); padding: 1px 4px; border-radius: 4px; font-size: 13px; }
+  footer { color: var(--ink3); font-size: 13px; padding-bottom: 40px; }
+  @media (max-width: 560px) { h1 { font-size: 22px; } section { padding: 14px 12px 10px; } .tile .v { font-size: 19px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI 추천 순위 계측실</h1>
+  <p class="sub">브랜드 순위가 올랐다면, AI 6곳 중 몇 곳에서 함께 오른 걸까?</p>
+  <p class="status" id="status"></p>
+  <nav class="chips" id="cats" aria-label="카테고리"></nav>
+  <details class="find">
+    <summary>다른 카테고리 찾기 (GenRank 전체 카테고리의 1~3위)</summary>
+    <input id="findInput" type="search" placeholder="예: 치킨, 선크림, 헬스장" aria-label="카테고리 이름으로 찾기">
+    <ul class="found" id="found"></ul>
+  </details>
+</header>
+
+<main id="app">
+  <noscript>이 페이지는 자바스크립트가 필요합니다.</noscript>
+</main>
+
+<footer>
+  <p>데이터 출처: <a href="https://www.genrank.com" rel="noopener">GenRank.com</a> (Source: GenRank.com). 이 페이지는 GenRank.com API 응답을 그대로 보여 주고, ①의 '함께 움직였나' 집계만 이 페이지가 계산합니다. GenRank.com이 특정 브랜드를 보증하거나 이 페이지를 만든 것이 아닙니다.</p>
+  <p>GenRank.com 개발·영상 공모전 2027 개발 트랙 출품작.</p>
+</footer>
+
+<script src="data.js"></script>
+<script src="calc.js"></script>
+<script>
+(function () {
+  "use strict";
+  const D = globalThis.GENRANK_DATA, C = globalThis.GRCalc;
+  const app = document.getElementById("app");
+  if (!D || !C) { app.innerHTML = '<section><p>data.js 를 읽지 못했습니다. fetch.mjs 로 먼저 데이터를 받아 주세요.</p></section>'; return; }
+
+  // ---------- 작은 도구 ----------
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const KO = { "Naver AI Briefing": "네이버 AI 브리핑", "Naver AI Tab": "네이버 AI 탭", "Google AI Overviews": "구글 AI 개요", "Google AI Mode": "구글 AI 모드" };
+  const label = id => { const n = C.modelName(D, id); return KO[n] || n; };
+  const MODELS = D.models.map(m => m.id);
+  const wk = w => (w ? `${Number(w.slice(5, 7))}/${Number(w.slice(8, 10))}` : "");
+  const kst = iso => {
+    if (!iso) return "";
+    const d = new Date(new Date(iso).getTime() + 9 * 3600e3);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  };
+  const arrow = r => {
+    if (r.prev == null) return '<span class="na">새로</span>';
+    const d = r.prev - r.rank;
+    return d > 0 ? `<span class="up">▲ ${d}</span>` : d < 0 ? `<span class="down">▼ ${-d}</span>` : '<span class="same">–</span>';
+  };
+  const SHADES = ["--s0", "--s1", "--s2", "--s3", "--s4", "--s5", "--s6"];
+  const shade = rate => (rate == null ? null : rate === 0 ? 0 : Math.min(6, 1 + Math.floor(rate * 12)));   // 0, 1~8%, 9~16% … 42%↑
+  const md = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+
+  function spark(series) {
+    if (series.length < 2) return "";
+    const W = 92, H = 24, maxR = Math.max(...series.map(p => p.rank), 3);
+    const x = i => 3 + (i * (W - 6)) / (series.length - 1), y = r => 3 + ((r - 1) * (H - 6)) / (maxR - 1);
+    const pts = series.map((p, i) => `${x(i).toFixed(1)},${y(p.rank).toFixed(1)}`).join(" ");
+    const last = series[series.length - 1];
+    return `<svg width="${W}" height="${H}" role="img" aria-label="최근 ${series.length}주 순위 ${series.map(p => p.rank).join("→")}">`
+      + `<polyline points="${pts}" fill="none" stroke="#5f9bd9" stroke-width="2" stroke-linejoin="round"/>`
+      + `<circle cx="${x(series.length - 1).toFixed(1)}" cy="${y(last.rank).toFixed(1)}" r="3" fill="#1a4f8c"/></svg>`;
+  }
+
+  // ---------- 상태 (주소 #cat=..&b=..&q=.. 로 공유 가능) ----------
+  const DEFAULT_CAT = "services-financial-banks";   // 첫 화면: 브랜드마다 셀 수 있는 질문이 가장 많은 카테고리
+  const state = { cat: null, brand: null, q: null };
+  function readHash() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    state.cat = D.categories[h.get("cat")] ? h.get("cat") : (D.categories[DEFAULT_CAT] ? DEFAULT_CAT : (D.showcase.find(k => D.categories[k]) || null));
+    state.brand = h.get("b"); state.q = h.get("q");
+  }
+  function writeHash() {
+    const h = new URLSearchParams({ cat: state.cat || "" });
+    if (state.brand) h.set("b", state.brand);
+    if (state.q) h.set("q", state.q);
+    history.replaceState(null, "", "#" + h.toString());
+  }
+
+  // ---------- 머리말 ----------
+  function renderHeader() {
+    const run = D.run || {};
+    document.getElementById("status").innerHTML =
+      `측정 주차 <b>${esc(run.week_start || "")}</b> 주 (${run.status === "completed" ? "측정 완료" : esc(run.status || "")}) · `
+      + `AI ${D.models.length}곳: ${D.models.map(m => esc(label(m.id))).join(", ")} · `
+      + `API에서 받은 시각 <b>${esc(kst(D.fetched_at))}</b> (KST) · 방법론 ${esc(D.methodology || "")} · 출처 GenRank.com`;
+    document.getElementById("cats").innerHTML = D.showcase.filter(k => D.categories[k]).map(k =>
+      `<button class="chip" data-cat="${esc(k)}" aria-pressed="${k === state.cat}">${esc(D.categories[k].name)}</button>`).join("");
+  }
+  document.getElementById("cats").addEventListener("click", e => {
+    const b = e.target.closest("[data-cat]"); if (!b) return;
+    state.cat = b.dataset.cat; state.brand = null; state.q = null; render();
+  });
+  document.getElementById("findInput").addEventListener("input", e => {
+    const q = e.target.value.trim();
+    const ul = document.getElementById("found");
+    if (q.length < 1) { ul.innerHTML = ""; return; }
+    const hits = D.all_categories.filter(c => c.n.includes(q) || c.k.includes(q.toLowerCase())).slice(0, 40);
+    ul.innerHTML = hits.length ? hits.map(c => {
+      const open = D.categories[c.k] ? ` · <button data-open="${esc(c.k)}">자세히 보기</button>` : "";
+      return `<li><b>${esc(c.n)}</b> <small>(질문 ${c.q}개 · 브랜드 ${c.b}개)</small>${open}<br>`
+        + `<small>${c.top.length ? c.top.map((t, i) => `${i + 1}위 ${esc(t)}`).join(" · ") : "아직 순위 없음"}</small></li>`;
+    }).join("") : '<li class="empty">맞는 카테고리가 없습니다.</li>';
+  });
+  document.getElementById("found").addEventListener("click", e => {
+    const b = e.target.closest("[data-open]"); if (!b) return;
+    state.cat = b.dataset.open; state.brand = null; state.q = null; render(); scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  // ---------- 본문 ----------
+  function render() {
+    renderHeader();
+    const cat = D.categories[state.cat];
+    if (!cat) { app.innerHTML = '<section><p class="empty">보여 줄 카테고리가 없습니다.</p></section>'; return; }
+    const rows = cat.rankings.rows;
+    const focus = rows.find(r => r.id === state.brand) || C.pickFocus(cat, MODELS);
+    state.brand = focus ? focus.id : null;
+    const qs = cat.questions;
+    if (!qs.find(q => q.slug === state.q)) state.q = qs.length ? qs[0].slug : null;
+    writeHash();
+
+    const nowW = cat.rankings.week, prevW = cat.rankings.prev_week;
+    const mvFocus = focus ? C.moveTogether(cat, focus.id, MODELS, nowW, prevW) : null;
+    const split = C.mostSplit(cat);
+    const picks = qs.map(q => cat.qres[q.slug] ? C.topPicks(cat.qres[q.slug]) : null).filter(Boolean);
+    const differ = picks.filter(p => p.distinct >= 2).length;
+
+    let html = "";
+    if (!cat.fresh) html += `<section><p class="note">이 카테고리는 이번 수집에서 새로 받지 못해 ${esc(kst(cat.fetched_at))} 수집본을 보여 줍니다.</p></section>`;
+
+    // 한눈에
+    const splitRates = split ? split.c.rates.map((r, i) => ({ r, s: cat.matrix.surfaces[i] })).filter(x => x.r != null) : [];
+    const hi = splitRates.length ? splitRates.reduce((a, b) => (b.r > a.r ? b : a)) : null;
+    const lo = splitRates.length ? splitRates.reduce((a, b) => (b.r < a.r ? b : a)) : null;
+    const best = C.pickFocus(cat, MODELS);
+    const mvBest = best ? C.moveTogether(cat, best.id, MODELS, nowW, prevW) : null;
+    html += `<div class="tiles">
+      <div class="tile"><p class="k">이번 주 가장 많이 오른 브랜드 (상위 15위 안)</p>
+        <p class="v">${best ? esc(best.name) : "-"}</p>
+        <p class="d">${best && best.prev != null && best.prev > best.rank ? `${best.prev}위 → ${best.rank}위 · 언급이 늘어난 AI <b>${mvBest.up}</b>/${mvBest.comparable}곳` : "지난주보다 오른 브랜드 없음"}</p></div>
+      <div class="tile"><p class="k">AI끼리 가장 크게 갈린 브랜드 (4주)</p>
+        <p class="v">${split ? esc(split.row.name) : "-"}</p>
+        <p class="d">${hi && lo ? `${esc(label(hi.s.id))} ${Math.round(hi.r * 100)}% vs ${esc(label(lo.s.id))} ${Math.round(lo.r * 100)}%` : ""}</p></div>
+      <div class="tile"><p class="k">같은 질문, AI마다 다른 1위</p>
+        <p class="v">${differ} / ${picks.length}개 질문</p>
+        <p class="d">이번 주 답에서 1위로 꼽은 브랜드가 AI끼리 달랐던 질문 수</p></div>
+    </div>`;
+
+    // ① 함께 움직였나
+    html += `<section id="move"><h2>① 순위가 움직였다면, AI 몇 곳에서 함께 움직였나</h2>
+      <p class="lead">GenRank 종합 순위는 AI ${MODELS.length}곳의 답을 합쳐 매깁니다. 순위가 바뀌었을 때 실제로 어느 AI의 답에서 언급이 늘거나 줄었는지, 같은 질문끼리 지난주와 이번 주를 맞대어 셉니다.</p>
+      <label class="sel">브랜드 <select id="brandSel">${rows.slice(0, 30).map(r => `<option value="${esc(r.id)}" ${focus && r.id === focus.id ? "selected" : ""}>${r.rank}위 ${esc(r.name)}</option>`).join("")}</select></label>`;
+    if (focus && mvFocus) {
+      const v = C.verdict(focus, mvFocus, label);
+      const cells = C.brandCells(cat, focus.id, MODELS);
+      const weeks = cells.weeks.slice(-4);
+      html += `<div class="verdict ${v.tag}"><p class="head">${esc(v.head)}</p><p>${esc(v.body)}</p></div>
+        <div class="scroll"><table><thead><tr><th>AI</th>${weeks.map(w => `<th class="num">${wk(w)} 주</th>`).join("")}<th class="num">지난주 → 이번 주</th></tr></thead><tbody>`;
+      for (const p of mvFocus.per) {
+        html += `<tr><td>${esc(label(p.m))}</td>`;
+        for (const w of weeks) {
+          const c = (cells.acc[w] || {})[p.m];
+          html += `<td class="num" title="이 브랜드가 추적된 질문 ${c ? c.t : 0}개 중 ${c ? c.n : 0}개에서 언급">${c ? `${c.n}/${c.t}` : '<span class="na">–</span>'}</td>`;
+        }
+        const t = p.status === "up" ? `<span class="up">▲ ${p.prev}→${p.now}</span>` : p.status === "down" ? `<span class="down">▼ ${p.prev}→${p.now}</span>`
+          : p.status === "same" ? `<span class="same">= ${p.now}</span>` : '<span class="na">비교 불가</span>';
+        html += `<td class="num">${t}</td></tr>`;
+      }
+      html += `</tbody></table></div>
+        <p class="note">칸의 숫자는 '언급된 질문 수/센 질문 수'입니다. 이 브랜드가 질문별 상위 10에 든 질문 ${mvFocus.tracked}개(카테고리 질문 ${mvFocus.questions}개 중)만 셉니다. 두 주 모두 기록이 있는 같은 질문끼리만 비교하고, 이번 주 답이 비었거나 실패한 칸은 뺍니다. 언급 수가 는 것과 순위 기여도는 다릅니다. 이 표는 어느 AI의 답을 먼저 볼지 알려 줄 뿐입니다.</p>`;
+      const newly = mvFocus.per.flatMap(p => p.newly.map(x => ({ ...x, m: p.m })));
+      const dropped = mvFocus.per.flatMap(p => p.dropped.map(x => ({ ...x, m: p.m })));
+      const qtext = s => (qs.find(q => q.slug === s) || {}).text || s;
+      const li = (x, word) => `<li>${esc(label(x.m))} · <button class="linkbtn" data-q="${esc(x.slug)}">"${esc(qtext(x.slug))}"</button> ${x.rank ? `(${x.rank}번째로 ${word})` : word}</li>`;
+      if (newly.length || dropped.length) {
+        html += `<div class="next"><b>다음에 볼 답</b> — 질문을 누르면 ③에서 그 질문의 AI별 답을 엽니다.`;
+        if (newly.length) html += `<p class="note">이번 주 새로 언급된 곳 ${newly.length}개</p><ul>${newly.slice(0, 8).map(x => li(x, "언급")).join("")}</ul>`;
+        if (dropped.length) html += `<p class="note">이번 주 빠진 곳 ${dropped.length}개</p><ul>${dropped.slice(0, 8).map(x => li(x, "지난주 언급")).join("")}</ul>`;
+        html += `</div>`;
+      }
+    }
+    html += `</section>`;
+
+    // ② AI별 갈림
+    const surf = cat.matrix.surfaces;
+    html += `<section id="split"><h2>② AI별 갈림 — 4주 동안 누가 누구를 추천했나</h2>
+      <p class="lead">${esc(wk(cat.matrix.window.from_week))} 주 ~ ${esc(wk(cat.matrix.window.to_week))} 주, 이 카테고리 질문에 대한 AI별 답에서 브랜드가 언급된 비율입니다 (언급 수/답 수). 같은 브랜드도 AI마다 크게 다릅니다.</p>
+      <div class="scroll"><table class="heat"><thead><tr><th class="num">순위</th><th>브랜드</th>${surf.map(s => `<th>${esc(label(s.id))}<br><small>가중치 ${Math.round(s.weight)}</small></th>`).join("")}<th class="num">추천한 AI</th></tr></thead><tbody>`;
+    const own = [];
+    for (const r of cat.matrix.rows) {
+      const c = C.consensus(r);
+      html += `<tr class="click ${r.id === state.brand ? "on" : ""}" data-b="${esc(r.id)}"><td class="num">${r.rank ?? "-"}</td><td>${esc(r.name)}</td>`;
+      r.cells.forEach(([t, n], i) => {
+        const rate = t > 0 ? n / t : null, sh = shade(rate);
+        const isOwn = C.isOwnBrand(surf[i].id, r.name);
+        if (isOwn && t > 0 && !own.some(o => o.i === i)) own.push({ row: r, i, rate });   // AI마다 가장 순위 높은 자기 회사 브랜드 하나만
+        const bg = sh == null ? "#fff" : `var(${SHADES[sh]})`, fg = sh >= 5 ? "#fff" : "var(--ink)";
+        html += `<td class="c" style="background:${bg};color:${fg}" title="${esc(label(surf[i].id))}: 답 ${t}개 중 ${n}개에서 언급">${rate == null ? "–" : C.pct(n, t) + "%"}${isOwn ? ' <span class="star" title="이 AI 회사의 브랜드">★</span>' : ""}<small>${n}/${t}</small></td>`;
+      });
+      html += `<td class="num"><span class="dots" aria-label="${c.comparable}곳 중 ${c.recommending}곳">${"●".repeat(c.recommending)}<span class="off">${"●".repeat(Math.max(0, c.comparable - c.recommending))}</span></span> ${c.recommending}/${c.comparable}</td></tr>`;
+    }
+    html += `</tbody></table></div>
+      <div class="legend">언급 비율 <span class="sw" style="background:var(--s0)"></span>0% ${SHADES.slice(1).map(s => `<span class="sw" style="background:var(${s})"></span>`).join("")} 42% 이상 · 행을 누르면 ①이 그 브랜드로 바뀝니다${own.length ? " · ★ 답한 AI 회사의 브랜드" : ""}</div>`;
+    const callouts = [];
+    if (split) callouts.push(`<div class="callout"><b>가장 크게 갈린 브랜드: ${esc(split.row.name)}</b>${hi && lo ? `${esc(label(hi.s.id))}는 ${Math.round(hi.r * 100)}%의 답에서 언급, ${esc(label(lo.s.id))}는 ${Math.round(lo.r * 100)}%.` : ""}</div>`);
+    for (const o of own) {
+      const others = o.row.cells.map(([t, n], j) => (j !== o.i && t > 0 ? n / t : null)).filter(x => x != null);
+      const avg = others.length ? others.reduce((a, b) => a + b, 0) / others.length : null;
+      callouts.push(`<div class="callout"><b>${esc(label(surf[o.i].id))}가 자기 회사 브랜드 ${esc(o.row.name)}를 언급한 비율</b>${Math.round(o.rate * 100)}% · 다른 AI ${others.length}곳 평균 ${avg == null ? "-" : Math.round(avg * 100) + "%"}</div>`);
+    }
+    if (callouts.length) html += `<div class="callouts">${callouts.join("")}</div>`;
+    html += `</section>`;
+
+    // ③ 같은 질문, AI별 답
+    const res = cat.qres[state.q];
+    const focusName = focus ? focus.name : "";
+    html += `<section id="answers"><h2>③ 같은 질문, AI별 답 (${esc(wk(res ? res.week : nowW))} 주)</h2>
+      <p class="lead">GenRank가 AI에게 그대로 물은 질문과 이번 주 답 원문입니다. 노란 줄은 ①에서 고른 브랜드(${esc(focusName)})입니다.</p>
+      <label class="sel">질문 <select id="qSel">${qs.map(q => `<option value="${esc(q.slug)}" ${q.slug === state.q ? "selected" : ""}>${esc(q.text)}</option>`).join("")}</select></label>`;
+    if (res) {
+      const tp = C.topPicks(res);
+      html += `<p class="note">답한 AI ${tp.answered}곳이 1위로 꼽은 브랜드 ${tp.distinct}개: ${[...new Set(tp.firsts)].map(esc).join(", ")}</p><div class="answers">`;
+      const order = MODELS.concat(res.answers.map(a => a.m).filter(m => !MODELS.includes(m)));
+      for (const m of order) {
+        const a = res.answers.find(x => x.m === m);
+        if (!a) continue;
+        const list = a.ents.slice().sort((x, y) => x[0] - y[0]);
+        html += `<div class="ans"><h3>${esc(label(m))} <small>${a.status === "ok" ? `브랜드 ${list.length}개 · 출처 ${a.cites}개` : a.status === "empty" ? "AI 답 없음" : "수집 실패"}</small></h3>`;
+        if (list.length) html += `<ol>${list.slice(0, 10).map(e => `<li class="${e[2] === state.brand ? "hl" : ""}">${esc(e[1])}${C.isOwnBrand(m, e[1]) ? ' <span class="star" title="이 AI 회사의 브랜드">★</span>' : ""}</li>`).join("")}</ol>${list.length > 10 ? `<p class="note">외 ${list.length - 10}개</p>` : ""}`;
+        else html += `<p class="empty">언급한 브랜드 없음</p>`;
+        if (a.text) html += `<details><summary>답 원문 보기</summary><div>${md(a.text)}</div></details>`;
+        if (a.domains.length) html += `<p class="src">인용한 사이트: ${a.domains.map(esc).join(", ")}</p>`;
+        html += `</div>`;
+      }
+      html += `</div>`;
+    } else html += `<p class="empty">이 질문의 답을 받지 못했습니다.</p>`;
+    html += `</section>`;
+
+    // ④ 이번 주 순위
+    html += `<section id="rank"><h2>④ 이번 주 종합 순위 (${esc(wk(nowW))} 주, 지난주 ${esc(wk(prevW))} 주와 비교)</h2>
+      <p class="lead">GenRank.com이 매긴 종합 순위 그대로입니다. 행을 누르면 ①이 그 브랜드로 바뀝니다. 전체 ${cat.rankings.total}개 중 상위 15개.</p>
+      <div class="scroll"><table><thead><tr><th class="num">순위</th><th>변화</th><th>브랜드</th><th class="num">점수</th><th>최근 8주 순위</th></tr></thead><tbody>`;
+    for (const r of rows.slice(0, 15)) {
+      html += `<tr class="click ${r.id === state.brand ? "on" : ""}" data-b="${esc(r.id)}"><td class="num">${r.rank}</td><td>${arrow(r)}</td><td>${esc(r.name)}</td><td class="num">${r.score.toFixed(1)}</td><td>${spark(C.rankSeries(cat, r.id))}</td></tr>`;
+    }
+    html += `</tbody></table></div>
+      <p class="note">점수는 GenRank 점수(가중 합)로, 같은 카테고리·같은 주 안에서만 비교할 수 있습니다. 추이 선은 GenRank가 해당 주 상위 10에 든 주만 그립니다.</p></section>`;
+
+    // ⑤ 방법
+    const nq = qs.length;
+    html += `<section class="method" id="method"><h2>⑤ 어떻게 계산했나 · 한계</h2>
+      <h3>쓴 GenRank API (GET, language=ko)</h3>
+      <ul>
+        <li><code>/runs</code> 측정 주차와 완료 여부 · <code>/models</code> AI ${D.models.length}곳과 가중치 · <code>/categories</code> 전체 카테고리 ${D.all_categories.length}개의 1~3위</li>
+        <li><code>/categories/{key}/rankings</code> 종합 순위와 지난주 순위 · <code>/history</code> 8주 순위 · <code>/matrix</code> AI별 언급/답 수(4주) · <code>/questions</code> 질문 목록</li>
+        <li><code>/questions/{slug}/history</code> 질문별·AI별·주별 언급 여부와 순위 · <code>/questions/{slug}/results</code> 이번 주 AI별 답 원문</li>
+        <li>이번 수집: API 호출 ${D.calls}건, ${esc(kst(D.fetched_at))} (KST). 이 카테고리는 질문 ${nq}개 × 2건(기록·답) + 5건.</li>
+      </ul>
+      <h3>① '함께 움직였나' 계산</h3>
+      <ul>
+        <li>질문마다 GenRank가 주는 '상위 10개 브랜드의 AI별·주별 언급 여부'를 모아, AI별로 이번 주와 지난주의 언급 질문 수를 셉니다.</li>
+        <li>두 주 모두 기록이 있는 같은 질문끼리만 비교합니다. 이번 주 답이 비었거나 수집에 실패한 칸은 분모에서 뺍니다.</li>
+        <li>브랜드가 어떤 질문의 상위 10 밖이면 그 질문은 세지 않습니다(그 질문에서는 기록이 없으므로). 그래서 분모가 카테고리 질문 수보다 작을 수 있고, 화면에 늘 분모를 적습니다.</li>
+        <li>언급 수가 는 것은 관측일 뿐, 종합 순위 변화에 대한 각 AI의 기여도가 아닙니다. 종합 순위에는 언급 순서와 AI별 가중치도 들어갑니다.</li>
+      </ul>
+      <h3>그 밖의 한계</h3>
+      <ul>
+        <li>한국어 지수(전국)만 봅니다. 숫자는 GenRank.com 측정 기준이며, 측정 시점의 AI 답일 뿐 브랜드 품질 평가가 아닙니다.</li>
+        <li>매주 일요일(KST)에 새 주차가 시작되고, GitHub Actions가 주 1회 API를 다시 불러 이 페이지를 갱신합니다(키가 설정된 경우).</li>
+      </ul></section>`;
+
+    app.innerHTML = html;
+    document.getElementById("brandSel").addEventListener("change", e => { state.brand = e.target.value; render(); });
+    const qSel = document.getElementById("qSel");
+    if (qSel) qSel.addEventListener("change", e => { state.q = e.target.value; render(); document.getElementById("answers").scrollIntoView({ block: "start" }); });
+  }
+
+  app.addEventListener("click", e => {
+    const qb = e.target.closest("[data-q]");
+    if (qb) { state.q = qb.dataset.q; render(); document.getElementById("answers").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    const tr = e.target.closest("tr[data-b]");
+    if (tr) { state.brand = tr.dataset.b; render(); document.getElementById("move").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  });
+
+  readHash();
+  render();
+})();
+</script>
+</body>
+</html>
